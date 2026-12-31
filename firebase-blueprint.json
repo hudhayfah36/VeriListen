@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "ProofRecord": {
+      "title": "ProofRecord",
+      "description": "Privacy-protected Proof-of-Listening receipt containing only blinded SHA-256 Merkle roots and aggregate numeric focus metrics (never raw biometric images).",
+      "type": "object",
+      "properties": {
+        "lectureId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lectureTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "walletAddress": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$"
+        },
+        "merkleRoot": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "nullifierHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "proofSignature": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "epochCount": {
+          "type": "integer"
+        },
+        "attentionRatio": {
+          "type": "integer"
+        },
+        "tokensEarned": {
+          "type": "integer"
+        },
+        "totalListeningSec": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["queued_offline", "verified_onchain", "rejected"]
+        },
+        "txHash": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "blockNumber": {
+          "type": "integer"
+        },
+        "createdAtMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "lectureId",
+        "lectureTitle",
+        "studentId",
+        "studentName",
+        "walletAddress",
+        "merkleRoot",
+        "nullifierHash",
+        "proofSignature",
+        "epochCount",
+        "attentionRatio",
+        "tokensEarned",
+        "totalListeningSec",
+        "status",
+        "createdAtMs",
+        "createdAt"
+      ]
+    },
+    "CourseLecture": {
+      "title": "CourseLecture",
+      "description": "University course lecture or podcast metadata published by verified teachers/admins.",
+      "type": "object",
+      "properties": {
+        "courseCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "title": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 140
+        },
+        "speaker": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "format": {
+          "type": "string",
+          "enum": ["Lecture", "Podcast"]
+        },
+        "durationSec": {
+          "type": "integer"
+        },
+        "rewardPoolAttn": {
+          "type": "integer"
+        },
+        "minAttentionPercent": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 400
+        },
+        "createdBy": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "courseCode",
+        "title",
+        "speaker",
+        "format",
+        "durationSec",
+        "rewardPoolAttn",
+        "minAttentionPercent",
+        "summary",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed faculty/admin role allowlist document.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["teacher", "admin"]
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/proofs/{proofId}": {
+      "schema": { "$ref": "#/entities/ProofRecord" },
+      "description": "Student privacy-protected listening proofs. Students can read/create their own proofs; teachers/admins can audit class records."
+    },
+    "/lectures/{lectureId}": {
+      "schema": { "$ref": "#/entities/CourseLecture" },
+      "description": "Published course lectures and podcasts. Readable by authenticated users; writable only by verified admins/teachers."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted teacher/admin role registry; read/write restricted strictly to admin owner."
+    }
+  }
+}

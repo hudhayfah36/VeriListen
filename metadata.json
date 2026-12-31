@@ -1,0 +1,6 @@
+{
+  "name": "VeriListen",
+  "description": "Privacy-protected Proof-of-Listening university LMS with lightweight on-device attention verification, offline proof queueing, teacher analytics, and decentralized smart contract token rewards.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

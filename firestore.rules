@@ -1,0 +1,187 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'huzaifurrehmanaamir@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isHex64(val) {
+      return val is string && val.size() == 64 && val.matches('^[a-fA-F0-9]{64}$');
+    }
+
+    function isWallet(val) {
+      return val is string && val.size() == 42 && val.matches('^0x[a-fA-F0-9]{40}$');
+    }
+
+    function isValidProof(data) {
+      return data.keys().hasAll([
+          'lectureId',
+          'lectureTitle',
+          'studentId',
+          'studentName',
+          'walletAddress',
+          'merkleRoot',
+          'nullifierHash',
+          'proofSignature',
+          'epochCount',
+          'attentionRatio',
+          'tokensEarned',
+          'totalListeningSec',
+          'status',
+          'createdAtMs',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'lectureId',
+          'lectureTitle',
+          'studentId',
+          'studentName',
+          'walletAddress',
+          'merkleRoot',
+          'nullifierHash',
+          'proofSignature',
+          'epochCount',
+          'attentionRatio',
+          'tokensEarned',
+          'totalListeningSec',
+          'status',
+          'txHash',
+          'blockNumber',
+          'createdAtMs',
+          'createdAt'
+        ])
+        && isValidId(data.lectureId)
+        && data.lectureTitle is string && data.lectureTitle.size() >= 1 && data.lectureTitle.size() <= 140
+        && data.studentId is string && data.studentId == request.auth.uid
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80
+        && isWallet(data.walletAddress)
+        && isHex64(data.merkleRoot)
+        && isHex64(data.nullifierHash)
+        && isHex64(data.proofSignature)
+        && data.epochCount is int && data.epochCount >= 1 && data.epochCount <= 1000
+        && data.attentionRatio is int && data.attentionRatio >= 0 && data.attentionRatio <= 100
+        && data.tokensEarned is int && data.tokensEarned >= 0 && data.tokensEarned <= 10000
+        && data.totalListeningSec is int && data.totalListeningSec >= 0 && data.totalListeningSec <= 86400
+        && data.status in ['queued_offline', 'verified_onchain', 'rejected']
+        && (!('txHash' in data) || (data.txHash is string && data.txHash.size() <= 64))
+        && (!('blockNumber' in data) || (data.blockNumber is int && data.blockNumber >= 0))
+        && data.createdAtMs is int && data.createdAtMs > 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLecture(data) {
+      return data.keys().hasAll([
+          'courseCode',
+          'title',
+          'speaker',
+          'format',
+          'durationSec',
+          'rewardPoolAttn',
+          'minAttentionPercent',
+          'summary',
+          'createdBy',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'courseCode',
+          'title',
+          'speaker',
+          'format',
+          'durationSec',
+          'rewardPoolAttn',
+          'minAttentionPercent',
+          'summary',
+          'createdBy',
+          'createdAt'
+        ])
+        && data.courseCode is string && data.courseCode.size() >= 2 && data.courseCode.size() <= 24
+        && data.title is string && data.title.size() >= 4 && data.title.size() <= 140
+        && data.speaker is string && data.speaker.size() >= 2 && data.speaker.size() <= 80
+        && data.format in ['Lecture', 'Podcast']
+        && data.durationSec is int && data.durationSec >= 60 && data.durationSec <= 7200
+        && data.rewardPoolAttn is int && data.rewardPoolAttn >= 1 && data.rewardPoolAttn <= 1000
+        && data.minAttentionPercent is int && data.minAttentionPercent >= 50 && data.minAttentionPercent <= 100
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 400
+        && data.createdBy is string && data.createdBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // Student proofs collection (owner-isolated list/get, admin audit access)
+    match /proofs/{proofId} {
+      allow get: if isSignedIn() && isValidId(proofId) && (
+        existing().studentId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(proofId)
+        && isValidProof(incoming())
+        && incoming().createdAt == request.time;
+      // Verified proofs are immutable to prevent post-settlement tampering; admins may reconcile settlement fields
+      allow update: if isAdmin()
+        && isValidId(proofId)
+        && isValidProof(incoming())
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'txHash', 'blockNumber', 'tokensEarned']);
+      allow delete: if isAdmin() && isValidId(proofId);
+    }
+
+    // Published course lectures collection (non-PII catalog)
+    match /lectures/{lectureId} {
+      allow get: if isSignedIn() && isValidId(lectureId);
+      allow list: if isSignedIn() && resource.data.durationSec > 0;
+      allow create: if isAdmin()
+        && isValidId(lectureId)
+        && isValidLecture(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(lectureId)
+        && isValidLecture(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'speaker', 'summary', 'minAttentionPercent', 'rewardPoolAttn']);
+      allow delete: if isAdmin() && isValidId(lectureId);
+    }
+
+    // Admin/faculty role registry (strictly isolated)
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (
+        adminId == request.auth.uid || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+  }
+}
